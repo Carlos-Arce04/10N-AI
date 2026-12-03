@@ -1,4 +1,5 @@
 import sys
+import shutil
 from pathlib import Path
 
 # Garantizar que la carpeta backend esté en sys.path

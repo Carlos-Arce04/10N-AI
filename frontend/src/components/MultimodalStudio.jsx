@@ -48,6 +48,7 @@ export default function MultimodalStudio({ persona = 'd10s' }) {
   const [videoPred, setVideoPred] = useState(null);
   const [videoProb, setVideoProb] = useState(0);
   const [targetFps, setTargetFps] = useState(6);
+  const [confidenceThreshold, setConfidenceThreshold] = useState(0.85);
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const streamIntervalRef = useRef(null);
@@ -253,6 +254,8 @@ export default function MultimodalStudio({ persona = 'd10s' }) {
     if (videoRef.current) {
       videoRef.current.srcObject = null;
     }
+    setVideoPred(null);
+    setVideoProb(0);
     setIsStreaming(false);
   };
 
@@ -893,8 +896,8 @@ export default function MultimodalStudio({ persona = 'd10s' }) {
                       </div>
                     </div>
 
-                    {/* BOTTOM HUD: CLASE DETECTADA EN VIVO */}
-                    {videoPred && (
+                    {/* BOTTOM HUD: CLASE DETECTADA EN VIVO (solo si supera el umbral de confianza) */}
+                    {videoPred && videoProb >= confidenceThreshold && (
                       <div className="self-center px-4 py-2 rounded-2xl bg-slate-950/90 backdrop-blur-md border border-cyan-500/40 shadow-[0_0_20px_rgba(6,182,212,0.3)] flex items-center gap-3">
                         <span className="text-2xl">{videoPred === 'palma_abierta' ? '✋' : '✊'}</span>
                         <div>
@@ -971,6 +974,24 @@ export default function MultimodalStudio({ persona = 'd10s' }) {
                 </div>
 
                 <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800">
+                  <div className="text-[10px] font-mono text-slate-400">UMBRAL DE CONFIANZA (HUD)</div>
+                  <div className="flex items-center justify-between mt-2">
+                    <span className="text-xs font-mono text-cyan-400 font-bold">{Math.round(confidenceThreshold * 100)}% Mínimo</span>
+                    <input
+                      type="range"
+                      min="60"
+                      max="98"
+                      value={Math.round(confidenceThreshold * 100)}
+                      onChange={(e) => setConfidenceThreshold(Number(e.target.value) / 100)}
+                      className="w-28 accent-cyan-400 cursor-pointer"
+                    />
+                  </div>
+                  <p className="text-[11px] text-slate-500 font-rajdhani mt-1">
+                    Oculta el cartel flotante cuando no hay un gesto claro por encima del umbral.
+                  </p>
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-slate-950 border border-slate-800">
                   <div className="text-[10px] font-mono text-slate-400">ESTABILIDAD DEL BUFFER</div>
                   <div className="text-xs font-mono text-slate-300 mt-1">
                     Procesamiento en memoria RAM directa sin degradación térmica.
@@ -1043,34 +1064,6 @@ export default function MultimodalStudio({ persona = 'd10s' }) {
                   onChange={handleAudioFileUpload}
                   className="hidden"
                 />
-              </div>
-
-              {/* PRESETS DE LAS 20 FRASES DEL CORPUS */}
-              <div className="space-y-2 pt-2 border-t border-slate-800">
-                <label className="text-xs font-bold text-slate-400 font-rajdhani">
-                  O PROBAR CON UNA FRASE DEL CORPUS (200 AUDIOS):
-                </label>
-                <div className="grid grid-cols-2 gap-1.5 max-h-48 overflow-y-auto custom-scrollbar p-1">
-                  {[
-                    "reproducir video", "detener video", "activar sistema", "palma detectada",
-                    "puño detectado", "mostrar métricas", "cambiar modelo", "bajar volumen",
-                    "subir volumen", "modo nocturno", "guardar captura", "pausar audio",
-                    "hola asistente", "qué hora es", "ayuda por favor", "cerrar sesión"
-                  ].map((phrase) => (
-                    <button
-                      key={phrase}
-                      onClick={() => selectAudioPreset(phrase)}
-                      className={`text-left px-2.5 py-1.5 rounded-lg text-[11px] font-mono truncate transition-all ${
-                        selectedPreset === phrase
-                          ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                          : 'bg-slate-950 text-slate-400 hover:bg-slate-800 hover:text-white'
-                      }`}
-                      title={phrase}
-                    >
-                      {phrase}
-                    </button>
-                  ))}
-                </div>
               </div>
 
               {/* BOTÓN DE TRANSCRIPCIÓN CTC */}

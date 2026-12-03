@@ -96,6 +96,13 @@ class AudioCTCService:
                     if channels > 1:
                         data = data.reshape(-1, channels).mean(axis=1)
 
+                    # Re-muestrear a 16 kHz si el WAV viene a otra frecuencia (p. ej. 44.1 o 48 kHz)
+                    if framerate and framerate != 16000 and len(data) > 0:
+                        target_len = max(1, int(round(len(data) * 16000.0 / framerate)))
+                        x_old = np.linspace(0.0, 1.0, len(data), endpoint=False)
+                        x_new = np.linspace(0.0, 1.0, target_len, endpoint=False)
+                        data = np.interp(x_new, x_old, data).astype(np.float32)
+
                     return data
         except Exception:
             # Si no es un WAV estándar con cabecera, asumir PCM s16le o float32 crudo
@@ -109,11 +116,23 @@ class AudioCTCService:
         """
         Calcula el espectrograma idéntico al entrenamiento de DeepSpeech2:
         STFT con frame_length=256, frame_step=160, fft_length=384,
-        magnitud a la potencia 0.5 y normalización z-score por canal.
+        magnitud a la potencia 0.5 y normalización por paso temporal (axis=1).
         """
         try:
+            if self._tf_available and self.tf is not None:
+                audio_t = self.tf.convert_to_tensor(audio, dtype=self.tf.float32)
+                spec = self.tf.signal.stft(
+                    audio_t, frame_length=256, frame_step=160, fft_length=384
+                )
+                spec = self.tf.abs(spec)
+                spec = self.tf.math.pow(spec, 0.5)
+                means = self.tf.math.reduce_mean(spec, 1, keepdims=True)
+                stddevs = self.tf.math.reduce_std(spec, 1, keepdims=True)
+                spec = (spec - means) / (stddevs + 1e-10)
+                return spec.numpy().astype(np.float32)
+
             from scipy import signal
-            # STFT en SciPy
+            # Fallback STFT en SciPy
             _, _, zxx = signal.stft(
                 audio,
                 fs=16000,
@@ -127,9 +146,9 @@ class AudioCTCService:
             spectrogram = np.abs(zxx).T.astype(np.float32)
             spectrogram = np.power(spectrogram, 0.5)
 
-            # Normalización
-            means = np.mean(spectrogram, axis=0, keepdims=True)
-            stddevs = np.std(spectrogram, axis=0, keepdims=True)
+            # Normalización por paso temporal (axis=1)
+            means = np.mean(spectrogram, axis=1, keepdims=True)
+            stddevs = np.std(spectrogram, axis=1, keepdims=True)
             spectrogram = (spectrogram - means) / (stddevs + 1e-10)
             return spectrogram
         except Exception:
