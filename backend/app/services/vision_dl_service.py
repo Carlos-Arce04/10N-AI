@@ -65,20 +65,10 @@ class VisionDLService:
             return None
 
     def _preprocess_image(self, pil_img: Image.Image, architecture: str) -> np.ndarray:
-        # Redimensionar al tamaño estándar de transferencia: 224x224
+        # Los modelos .keras exportados ya integran preprocess_input en su grafo;
+        # esperan pixeles RGB crudos en rango [0, 255] con tamano 224x224.
         img = pil_img.convert("RGB").resize((224, 224), Image.Resampling.BILINEAR)
         arr = np.array(img, dtype=np.float32)
-
-        if "resnet" in architecture.lower():
-            # Preprocesamiento ResNet50: centrado en media ImageNet BGR
-            arr = arr[..., ::-1]  # RGB a BGR
-            arr[..., 0] -= 103.939
-            arr[..., 1] -= 116.779
-            arr[..., 2] -= 123.68
-        else:
-            # Preprocesamiento MobileNetV2: escalado [-1, 1]
-            arr = (arr / 127.5) - 1.0
-
         return np.expand_dims(arr, axis=0)
 
     def classify_image(self, image_bytes: bytes, architecture: str = "mobilenet") -> Dict[str, Any]:
@@ -102,10 +92,13 @@ class VisionDLService:
             preds = model.predict(input_tensor, verbose=0)[0]
             lat_ms = (time.perf_counter() - t0) * 1000.0
 
-            # Normalizar probabilidades con softmax si no están acotadas
+            # Normalizar solo si el modelo devuelve logits sin softmax
             if preds.ndim == 1 and len(preds) == len(self.class_names):
-                probs = np.exp(preds - np.max(preds))
-                probs = probs / probs.sum()
+                if np.any(preds < 0.0) or not np.isclose(float(np.sum(preds)), 1.0, atol=1e-2):
+                    probs = np.exp(preds - np.max(preds))
+                    probs = probs / probs.sum()
+                else:
+                    probs = preds
             else:
                 probs = preds
 
