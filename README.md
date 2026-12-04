@@ -9,7 +9,7 @@
 
 ## Descripción del Proyecto
 
-10N-AI es un sistema interactivo y multimodal de inteligencia artificial diseñado como centro de comando y asistencia clínica, financiera y analítica. El proyecto integra percepción de voz, visión por computadora, síntesis vocal de alta fidelidad y un motor predictivo basado en 10 modelos de Machine Learning entrenados sobre problemas del mundo real.
+10N-AI es un sistema interactivo y multimodal de inteligencia artificial diseñado como centro de comando y asistencia clínica, financiera y analítica. El proyecto integra percepción de voz, visión por computadora, síntesis vocal de alta fidelidad y un motor predictivo compuesto por **10 modelos clásicos de Machine Learning** y **2 módulos de Deep Learning** (clasificación visual de gestos con CNN y reconocimiento de voz *end-to-end* con CTC).
 
 El asistente dispone de una interfaz visual tipo HUD que permite alternar entre dos núcleos de procesamiento con identidades personalizadas:
 - **Core D10S:** Personalidad inspirada en Lionel Messi (prosodia argentina, visualización celeste y blanca).
@@ -25,13 +25,16 @@ El asistente dispone de una interfaz visual tipo HUD que permite alternar entre 
 2. **Síntesis Vocal Multimodal (RVC v2 + Edge-TTS):**
    Arquitectura de clonación vocal en dos fases. Genera una base fonética neuronal que luego es transformada tímbricamente mediante modelos convolucionales entrenados con grabaciones reales de Lionel Messi y Cristiano Ronaldo.
 
-3. **Percepción Visual y Análisis Emocional:**
-   Módulo de visión por computadora capaz de capturar el rostro del usuario en tiempo real y clasificar estados emocionales para adaptar el comportamiento del asistente.
+3. **Percepción Visual (Análisis Emocional y Clasificación de Gestos CNN):**
+   Módulo de visión por computadora capaz de analizar el rostro del usuario en tiempo real y clasificar gestos de mano (`palma_abierta`, `puno_cerrado`) mediante *Transfer Learning* con **MobileNetV2** y **ResNet50** sobre cuadros `224×224` a 6 FPS con umbral de confianza configurable (85% por defecto).
 
-4. **Motor Predictivo de 10 Modelos de Machine Learning:**
+4. **Reconocimiento de Voz End-to-End (DeepSpeech2 + CTC):**
+   Modelo acústico propio entrenado con **260 grabaciones** (`16 kHz` mono, 3 locutores) y **Data Augmentation $\times 5$** en entrenamiento (`1,040` espectrogramas STFT), capaz de transcribir comandos en español con vocabulario de 27 caracteres (incluyendo tildes `é`, `ó`) en ~134–192 ms sobre CPU local.
+
+5. **Motor Predictivo de 10 Modelos de Machine Learning:**
    Conjunto de modelos supervisados (clasificación y regresión) serializados en formato Joblib, optimizados para inferencia en tiempo real a través de endpoints REST.
 
-5. **Avatares de Partículas Estilo Drone Show:**
+6. **Avatares de Partículas Estilo Drone Show:**
    Representación visual de los núcleos mediante una malla facial de 392 partículas con cinemática mandibular en tiempo real sincronizada con la amplitud del audio reproducido.
 
 ---
@@ -82,9 +85,9 @@ El componente `ParticleAvatar.jsx` implementa una simulación en Canvas 2D:
 
 ---
 
-## Portafolio de los 10 Modelos de Machine Learning
+## Portafolio de Modelos (Machine Learning + Deep Learning)
 
-| # | Problema Clínico / Técnico | Tipo de Tarea | Algoritmo Seleccionado | Variables de Entrada Principales | Métricas de Rendimiento |
+| # | Problema / Módulo | Tipo de Tarea | Algoritmo Seleccionado | Variables / Entrada Principal | Métricas de Rendimiento |
 |---|---|---|---|---|---|
 | 01 | Predicción de Precio de Automóviles | Regresión | Random Forest Regressor | Cilindrada, caballos de fuerza, peso vehicular, consumo en carretera y ciudad | R2: 0.92, RMSE |
 | 02 | Clasificación de Calidad del Vino | Clasificación | Random Forest Classifier | Acidez fija, acidez volátil, ácido cítrico, azúcar residual, cloruros, pH, alcohol | F1-Score: 0.81, Accuracy |
@@ -96,6 +99,8 @@ El componente `ParticleAvatar.jsx` implementa una simulación en Canvas 2D:
 | 08 | Diagnóstico y Estadificación de Cirrosis Hepática | Clasificación Multiclase | Gradient Boosting / Random Forest | Estadio histológico (1 a 4), albúmina, bilirrubina, tiempo de protrombina, plaquetas, cobre, ascitis | Multiclass F1-Score: 0.83 |
 | 09 | Predicción de Tendencia de Precio de Bitcoin | Regresión | Random Forest / Regresión Lineal | Precios de apertura, máximos, mínimos, volumen transaccional y retardos históricos | R2: 0.95, RMSE |
 | 10 | Valoración de Acciones del Índice S&P 500 | Regresión | Random Forest / Ridge Regressor | Capitalización bursátil, ratio precio/beneficio (P/E), rendimiento de dividendos, beta | R2: 0.88, MAE |
+| 11 | Clasificación Visual de Gestos (`palma_abierta` / `puno_cerrado`) | Deep Learning (Visión CNN) | MobileNetV2 / ResNet50 (Transfer Learning) | Imágenes RGB `224×224` (cámara web a 6 FPS o carga directa) | MobileNetV2 Acc: 1.00 (`n=30`), ~138 ms CPU |
+| 12 | Reconocimiento de Voz End-to-End (Comandos) | Deep Learning (Audio CTC) | DeepSpeech2 (Conv2D + Bi-GRU + CTC) | Audio WAV mono `16 kHz` / espectrograma STFT (27 caracteres) | CER: 5.28%, WER: 27.10% (`n=52`), ~134–192 ms CPU |
 
 ---
 
@@ -122,11 +127,19 @@ El componente `ParticleAvatar.jsx` implementa una simulación en Canvas 2D:
 │   │   ├── core/                      # Configuraciones globales y constantes
 │   │   ├── models/                    # Clases de validación Pydantic
 │   │   ├── services/
+│   │   │   ├── ctc_service.py         # Inferencia local DeepSpeech2 CTC (audio 16 kHz)
 │   │   │   ├── rvc_bridge.py          # Worker CLI de inferencia RVC
 │   │   │   ├── rvc_daemon.py          # Microservicio daemon de inferencia en memoria
-│   │   │   └── tts_service.py         # Orquestador del pipeline de síntesis vocal
+│   │   │   ├── tts_service.py         # Orquestador del pipeline de síntesis vocal
+│   │   │   └── vision_dl_service.py   # Inferencia local MobileNetV2 / ResNet50
 │   │   └── main.py                    # Punto de entrada de la aplicación FastAPI
 │   ├── audio_cache/                   # Caché persistente de audios precalculados (.wav)
+│   ├── models_dl/
+│   │   ├── vision_mobilenet.keras     # Pesos MobileNetV2 (excluido de Git)
+│   │   ├── vision_resnet.keras        # Pesos ResNet50 (excluido de Git)
+│   │   ├── audio_ctc_model.keras      # Pesos DeepSpeech2 CTC (excluido de Git)
+│   │   ├── classes.txt                # Etiquetas de gestos visuales
+│   │   └── ctc_vocab.json             # Vocabulario de 27 caracteres CTC
 │   └── requirements.txt               # Dependencias Python del backend
 ├── frontend/
 │   ├── src/
@@ -134,6 +147,7 @@ El componente `ParticleAvatar.jsx` implementa una simulación en Canvas 2D:
 │   │   │   ├── ChatHistorySidebar.jsx # Historial de conversaciones
 │   │   │   ├── ChatInterface.jsx      # Interfaz conversacional, voz y comandos
 │   │   │   ├── ModelSimulatorCard.jsx # Formularios interactivos para los 10 modelos
+│   │   │   ├── MultimodalStudio.jsx   # Estudio multimodal DL (cámara 6 FPS, micrófono 16 kHz y métricas)
 │   │   │   ├── Navbar.jsx             # Selector de Core (D10S / CR7) y estado del sistema
 │   │   │   └── ParticleAvatar.jsx     # Renderizado de avatar de partículas en canvas
 │   │   ├── data/
@@ -154,7 +168,10 @@ El componente `ParticleAvatar.jsx` implementa una simulación en Canvas 2D:
 │   ├── modelo_08_cirrosis.joblib
 │   ├── modelo_09_bitcoin.joblib
 │   └── modelo_10_sp500.joblib
-├── notebooks/                         # Cuadernos Jupyter con EDA, entrenamiento y métricas
+├── notebooks/
+│   ├── 11_vision_cnn_transfer_learning.ipynb  # Entrenamiento CNN (MobileNetV2 / ResNet50)
+│   ├── 12_audio_asr_ctc_deepspeech2.ipynb     # Entrenamiento DeepSpeech2 + CTC (260 audios)
+│   └── ...                                    # Cuadernos de los 10 modelos de ML
 ├── warmup_presentacion.py             # Script de precálculo de audios para demostración
 └── README.md                          # Documentación del proyecto
 ```
@@ -188,8 +205,11 @@ El componente `ParticleAvatar.jsx` implementa una simulación en Canvas 2D:
    pip install -r backend/requirements.txt
    ```
 
-3. Asegurar la presencia de los modelos serializados:
-   Verificar que la carpeta `models/` contenga los 10 archivos `.joblib`. Los pesos pesados de clonación de voz (`models/rvc/`) y los audios en caché (`backend/audio_cache/`) se distribuyen mediante el almacenamiento compartido del equipo.
+3. Asegurar la presencia de los modelos serializados y artefactos excluidos de Git:
+   - Verificar que `models/` contenga los 10 archivos `.joblib`.
+   - Por políticas de tamaño de repositorio, los pesos binarios pesados **no se suben a GitHub** (se incluyen en el paquete `.rar` del entregable o se regeneran ejecutando los notebooks `11` y `12`):
+     - `backend/models_dl/vision_mobilenet.keras`, `vision_resnet.keras` y `audio_ctc_model.keras` (en Git sí se incluyen `classes.txt` y `ctc_vocab.json`).
+     - `models/rvc/` y `backend/audio_cache/` (pesos de clonación vocal y caché `.wav`).
 
 ---
 
@@ -231,6 +251,10 @@ python warmup_presentacion.py
 | `POST` | `/api/tts/synthesize` | Síntesis vocal mediante pipeline híbrido RVC v2 + Edge-TTS |
 | `GET` | `/api/tts/status` | Estado operativo del daemon de voz y modo de inferencia |
 | `POST` | `/api/vision/analyze` | Análisis facial en tiempo real para detección de emociones |
+| `POST` | `/api/vision-dl/classify` | Clasificación de gesto (`palma_abierta` / `puno_cerrado`) con MobileNetV2 o ResNet50 |
+| `POST` | `/api/vision-dl/compare` | Comparativa en paralelo MobileNetV2 vs. ResNet50 |
+| `POST` | `/api/audio-ctc/transcribe` | Transcripción de archivo `.wav` con DeepSpeech2 CTC |
+| `POST` | `/api/audio-ctc/transcribe-base64` | Transcripción de audio grabado desde micrófono (base64) |
 | `POST` | `/api/predict/auto` | Inferencia del modelo de precio de automóviles |
 | `POST` | `/api/predict/wine` | Inferencia del modelo de calidad de vino |
 | `POST` | `/api/predict/churn` | Inferencia del modelo de abandono de clientes |
